@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Professional 3D Chat Platform</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f0f23 0%, #1a1a2e 50%, #16213e 100%);
+            color: #ffffff;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        #app-container {
+            display: flex;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* 3D Viewport - Main area */
+        #three-viewport {
+            flex: 1;
+            position: relative;
+            background: #000011;
+        }
+
+        /* Loading screen */
+        #loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 17, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+        }
+
+        .loading-spinner {
+            width: 60px;
+            height: 60px;
+            border: 3px solid rgba(99, 102, 241, 0.3);
+            border-top: 3px solid #6366f1;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Modal styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: rgba(15, 15, 35, 0.95);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 16px;
+            padding: 30px;
+            min-width: 400px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #e5e7eb;
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 12px 16px;
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 8px;
+            color: white;
+            outline: none;
+        }
+
+        .btn {
+            padding: 15px 30px;
+            border: none;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: white;
+            box-shadow: 0 4px 20px rgba(99, 102, 241, 0.3);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(99, 102, 241, 0.4);
+        }
+
+        /* Chat Panel */
+        #chat-panel {
+            position: fixed;
+            right: 20px;
+            top: 20px;
+            width: 350px;
+            height: 400px;
+            background: rgba(15, 15, 35, 0.9);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 12px;
+            padding: 20px;
+            display: none;
+        }
+
+        #chat-messages {
+            height: 300px;
+            overflow-y: auto;
+            margin-bottom: 15px;
+            padding: 10px;
+            border: 1px solid rgba(99, 102, 241, 0.1);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        #message-input {
+            width: 70%;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 8px;
+            color: white;
+            outline: none;
+        }
+
+        #send-btn {
+            width: 25%;
+            margin-left: 5%;
+        }
+
+        /* Game Controls */
+        #game-controls {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 100;
+        }
+
+        #game-controls .btn {
+            width: 200px;
+            justify-content: flex-start;
+            font-size: 0.9rem;
+            padding: 12px 20px;
+        }
+
+        /* Instructions Panel */
+        #instructions {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(15, 15, 35, 0.9);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 12px;
+            padding: 20px;
+            width: 300px;
+            z-index: 100;
+        }
+
+        #instructions h3 {
+            color: #6366f1;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+        }
+
+        #instructions ul {
+            list-style: none;
+            font-size: 0.85rem;
+            color: #e5e7eb;
+        }
+
+        #instructions li {
+            margin-bottom: 8px;
+            padding-left: 20px;
+            position: relative;
+        }
+
+        #instructions li::before {
+            content: "•";
+            color: #6366f1;
+            position: absolute;
+            left: 0;
+        }
+
+        /* Tic-Tac-Toe Board */
+        .ttt-cell {
+            background: rgba(99, 102, 241, 0.1);
+            border: 2px solid #6366f1;
+            color: white;
+            font-size: 2rem;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.2s ease;
+        }
+
+        .ttt-cell:hover {
+            background: rgba(99, 102, 241, 0.3);
+            transform: scale(1.05);
+        }
+
+        .ttt-cell:disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        /* Voice Controls */
+        #voice-controls {
+            position: fixed;
+            bottom: 20px;
+            right: 380px;
+            display: flex;
+            gap: 10px;
+        }
+
+        #voice-record-btn {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            border: none;
+            color: white;
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        #voice-record-btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 8px 25px rgba(239, 68, 68, 0.4);
+        }
+
+        #voice-record-btn.recording {
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+
+        /* Room Selector */
+        #room-selector {
+            position: fixed;
+            top: 50%;
+            left: 20px;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .room-btn {
+            padding: 10px 15px;
+            background: rgba(15, 15, 35, 0.8);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 0.85rem;
+            width: 120px;
+        }
+
+        .room-btn:hover, .room-btn.active {
+            background: rgba(99, 102, 241, 0.3);
+            border-color: #6366f1;
+            transform: translateX(5px);
+        }
+
+        /* Status Bar */
+        #status-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 40px;
+            background: rgba(15, 15, 35, 0.95);
+            border-top: 1px solid rgba(99, 102, 241, 0.2);
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            font-size: 0.85rem;
+            color: #9ca3af;
+        }
+
+        #user-count {
+            color: #22c55e;
+            font-weight: 600;
+        }
+
+        #room-name {
+            color: #6366f1;
+            font-weight: 600;
+            margin-left: auto;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            #chat-panel {
+                width: 300px;
+                height: 350px;
+            }
+            
+            #instructions {
+                width: 250px;
+            }
+            
+            #game-controls .btn {
+                width: 150px;
+                font-size: 0.8rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app-container">
+        <!-- Loading Screen -->
+        <div id="loading-screen">
+            <div class="loading-spinner"></div>
+            <h2>Loading 3D Environment...</h2>
+            <p>Preparing your immersive chat experience</p>
+        </div>
+
+        <!-- 3D Viewport -->
+        <div id="three-viewport"></div>
+
+        <!-- Instructions Panel -->
+        <div id="instructions">
+            <h3>🎮 3D Chat Controls</h3>
+            <ul>
+                <li><strong>WASD</strong> - Move avatar</li>
+                <li><strong>Mouse</strong> - Look around</li>
+                <li><strong>Scroll</strong> - Zoom in/out</li>
+                <li><strong>Enter</strong> - Send chat</li>
+                <li><strong>Hold Mic</strong> - Voice message</li>
+            </ul>
+        </div>
+
+        <!-- Room Selector -->
+        <div id="room-selector">
+            <button class="room-btn active" data-room="lobby">🏛️ Lobby</button>
+            <button class="room-btn" data-room="gaming">🎮 Gaming</button>
+            <button class="room-btn" data-room="private">🔒 Private</button>
+            <button class="room-btn" data-room="outdoor">🌲 Outdoor</button>
+        </div>
+
+        <!-- Chat Panel -->
+        <div id="chat-panel">
+            <h3 style="color: #6366f1; margin-bottom: 15px;">💬 Chat</h3>
+            <div id="chat-messages"></div>
+            <div style="display: flex; gap: 10px;">
+                <input type="text" id="message-input" placeholder="Type a message...">
+                <button id="send-btn" class="btn btn-primary">Send</button>
+            </div>
+        </div>
+
+        <!-- Voice Controls -->
+        <div id="voice-controls">
+            <button id="voice-record-btn" title="Hold to record voice message">🎤</button>
+        </div>
+
+        <!-- Game Controls -->
+        <div id="game-controls">
+            <button id="snake-game" class="btn btn-primary">🐍 Snake Game</button>
+            <button id="tic-tac-toe" class="btn btn-primary">⭕ Tic-Tac-Toe</button>
+            <button id="pong-game" class="btn btn-primary">🏓 Pong</button>
+            <button id="memory-game" class="btn btn-primary">🧠 Memory Game</button>
+        </div>
+
+        <!-- Status Bar -->
+        <div id="status-bar">
+            <span>👥 Users: <span id="user-count">1</span></span>
+            <span id="room-name">Main Lobby</span>
+        </div>
+    </div>
+
+    <!-- Join Room Modal -->
+    <div id="join-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h2 style="color: #6366f1; margin-bottom: 30px; text-align: center;">Join 3D Chat</h2>
+            <div class="form-group">
+                <label>Username (optional)</label>
+                <input type="text" id="username-input" placeholder="Leave empty for anonymous">
+            </div>
+            <div class="form-group">
+                <label>Avatar Style</label>
+                <select id="avatar-select">
+                    <option value="default">🤖 Default Robot</option>
+                    <option value="robot">🦾 Advanced Robot</option>
+                    <option value="ninja">🥷 Ninja</option>
+                    <option value="wizard">🧙 Wizard</option>
+                    <option value="knight">⚔️ Knight</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Room</label>
+                <select id="room-select">
+                    <option value="lobby">🏛️ Main Lobby</option>
+                    <option value="gaming">🎮 Gaming Zone</option>
+                    <option value="private">🔒 Private Room</option>
+                    <option value="outdoor">🌲 Outdoor Park</option>
+                </select>
+            </div>
+            <div style="display: flex; gap: 15px; margin-top: 30px;">
+                <button id="join-anonymous" class="btn btn-primary" style="flex: 1;">Join Anonymously</button>
+                <button id="join-with-name" class="btn btn-primary" style="flex: 1;">Join with Name</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Modal -->
+    <div id="game-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content" style="min-width: 500px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h3 style="color: #6366f1; margin: 0;" id="game-title">Game Center</h3>
+                <button id="close-game" style="background: none; border: none; color: white; font-size: 2rem; cursor: pointer; padding: 0; width: 30px; height: 30px;">×</button>
+            </div>
+            <div id="game-content">
+                <!-- Snake Game -->
+                <div id="snake-container" style="display: none;">
+                    <div style="text-align: center;">
+                        <canvas id="snake-canvas" width="400" height="400" style="border: 2px solid #6366f1; background: #000; border-radius: 8px;"></canvas>
+                        <div style="margin-top: 15px;">
+                            <p style="color: #e5e7eb; font-size: 1.1rem;">Use Arrow Keys • Score: <span id="snake-score" style="color: #22c55e; font-weight: bold;">0</span></p>
+                            <button id="snake-restart" class="btn btn-primary" style="margin-top: 10px;">🔄 Restart</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tic-Tac-Toe Game -->
+                <div id="ttt-container" style="display: none;">
+                    <div style="text-align: center;">
+                        <div id="ttt-board" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 300px; height: 300px; margin: 20px auto;">
+                            <button class="ttt-cell" data-index="0"></button>
+                            <button class="ttt-cell" data-index="1"></button>
+                            <button class="ttt-cell" data-index="2"></button>
+                            <button class="ttt-cell" data-index="3"></button>
+                            <button class="ttt-cell" data-index="4"></button>
+                            <button class="ttt-cell" data-index="5"></button>
+                            <button class="ttt-cell" data-index="6"></button>
+                            <button class="ttt-cell" data-index="7"></button>
+                            <button class="ttt-cell" data-index="8"></button>
+                        </div>
+                        <p id="ttt-status" style="color: #e5e7eb; font-size: 1.1rem; margin-bottom: 10px;">Your turn (X)</p>
+                        <button id="ttt-restart" class="btn btn-primary">🔄 New Game</button>
+                    </div>
+                </div>
+
+                <!-- Pong Game -->
+                <div id="pong-container" style="display: none;">
+                    <div style="text-align: center;">
+                        <canvas id="pong-canvas" width="600" height="300" style="border: 2px solid #6366f1; background: #000; border-radius: 8px;"></canvas>
+                        <div style="margin-top: 15px;">
+                            <p style="color: #e5e7eb; font-size: 1.1rem;">Use W/S keys • Player: <span id="player-score" style="color: #22c55e; font-weight: bold;">0</span> | AI: <span id="ai-score" style="color: #ef4444; font-weight: bold;">0</span></p>
+                            <button id="pong-restart" class="btn btn-primary" style="margin-top: 10px;">🔄 Restart</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Memory Game -->
+                <div id="memory-container" style="display: none;">
+                    <div style="text-align: center;">
+                        <div id="memory-board" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 320px; height: 320px; margin: 20px auto;"></div>
+                        <p style="color: #e5e7eb; font-size: 1.1rem;">Moves: <span id="memory-moves" style="color: #22c55e; font-weight: bold;">0</span> | Pairs: <span id="memory-pairs" style="color: #8b5cf6; font-weight: bold;">0</span>/8</p>
+                        <button id="memory-restart" class="btn btn-primary" style="margin-top: 10px;">🔄 New Game</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/3d-chat-app.js"></script>
+</body>
+</html>
